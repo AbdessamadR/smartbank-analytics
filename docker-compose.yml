@@ -24,12 +24,58 @@ services:
     depends_on:
       - spark-master
     environment:
-      SPARK_WORKER_CORES: 2
-      SPARK_WORKER_MEMORY: 2g
+      SPARK_WORKER_CORES: 4
+      SPARK_WORKER_MEMORY: 4g
     volumes:
       - ./:/workspace
       - ./data/lakehouse:/opt/spark/data/lakehouse
       - ./src:/opt/spark/work-dir/src
+    restart: unless-stopped
+
+  spark-thrift:
+    image: smartbank-spark-delta:4.2.0-4.4.1
+    container_name: smartbank-spark-thrift
+    environment:
+      HOME: /tmp
+      SPARK_NO_DAEMONIZE: "1"
+    depends_on:
+      - spark-master
+    command: >
+      /opt/spark/sbin/start-thriftserver.sh
+      --master spark://spark-master:7077
+      --conf spark.driver.extraClassPath=/tmp/.ivy2/jars/io.delta_delta-spark_4.2_2.13-4.4.1.jar:/tmp/.ivy2/jars/io.delta_delta-storage-4.4.1.jar
+      --jars /tmp/.ivy2/jars/io.delta_delta-spark_4.2_2.13-4.4.1.jar,/tmp/.ivy2/jars/io.delta_delta-storage-4.4.1.jar
+      --conf spark.jars.ivy=/tmp/.ivy2
+      --conf spark.driver.memory=1g
+      --conf spark.executor.memory=1g
+      --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension
+      --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog
+      --hiveconf hive.server2.thrift.port=10000
+      --hiveconf hive.server2.thrift.bind.host=0.0.0.0
+    volumes:
+      - ./data/lakehouse:/opt/spark/data/lakehouse
+    ports:
+      - "10000:10000"
+    restart: unless-stopped
+
+  streamlit:
+    build:
+      context: ./dashboard/streamlit
+      dockerfile: Dockerfile
+    image: smartbank-streamlit:latest
+    container_name: smartbank-streamlit
+    depends_on:
+      - spark-master
+      - spark-thrift
+    environment:
+      HOME: /tmp
+      PYTHONPATH: /opt/spark/python/lib/pyspark.zip:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
+      SPARK_MASTER: spark://spark-master:7077
+    volumes:
+      - ./data/lakehouse:/opt/spark/data/lakehouse
+      - ./dashboard/streamlit:/app
+    ports:
+      - "8501:8501"
     restart: unless-stopped
 
   kafka:
@@ -50,9 +96,6 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
       KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
       CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
@@ -87,6 +130,7 @@ services:
       - nifi_provenance:/opt/nifi/nifi-current/provenance_repository
       - nifi_state:/opt/nifi/nifi-current/state
       - ./data/bronze/amlsim/1K/20261114T233903546687Z:/opt/nifi/input:ro
+      - ./data/bronze/amlsim/test_stream:/opt/nifi/test_input:ro
     restart: unless-stopped
 
 volumes:

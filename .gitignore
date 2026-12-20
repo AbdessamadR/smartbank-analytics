@@ -40,3 +40,14 @@ Thumbs.db
 !data/silver/.gitkeep 
 !data/gold/.gitkeep 
 !data/samples/.gitkeep
+
+# Delta Lake - donnees et metadonnees generees
+data/lakehouse/
+
+# Fichiers temporaires et configurations locales
+compose_resolved.txt
+login-identity-providers.backup.xml
+
+# Logs et fichiers temporaires Spark
+*.log
+*.out

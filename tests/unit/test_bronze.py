@@ -100,3 +100,28 @@ def test_failed_ingestion_removes_incomplete_version(tmp_path, monkeypatch):
         ingest_to_bronze(source, bronze)
 
     assert list(bronze.iterdir()) == []
+
+def test_integrity_failure_removes_incomplete_version(tmp_path, monkeypatch):
+    source = tmp_path / "raw"
+    bronze = tmp_path / "bronze"
+    source.mkdir()
+
+    (source / "accounts.csv").write_text(
+        "id\n1",
+        encoding="utf-8",
+    )
+
+    hashes = iter(["source_hash", "destination_hash"])
+
+    def different_hash(file_path):
+        return next(hashes)
+
+    monkeypatch.setattr(
+        "src.ingestion.bronze.calculate_sha256",
+        different_hash,
+    )
+
+    with pytest.raises(ValueError, match="Integrity check failed"):
+        ingest_to_bronze(source, bronze)
+
+    assert list(bronze.iterdir()) == []
